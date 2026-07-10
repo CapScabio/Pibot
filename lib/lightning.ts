@@ -72,3 +72,17 @@ export async function getBalanceSats(): Promise<number> {
     await client.close();
   }
 }
+
+/** Check if an invoice has been paid (settled) by payment hash. */
+export async function isInvoicePaid(paymentHash: string): Promise<boolean> {
+  const client = getNwcClient();
+  try {
+    const res = await client.lookupInvoice({ payment_hash: paymentHash });
+    return res.state === 'settled';
+  } catch (error) {
+    console.error('Error al verificar factura:', error);
+    return false;
+  } finally {
+    await client.close();
+  }
+}
