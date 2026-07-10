@@ -2,6 +2,7 @@ import type { LanguageModel } from 'ai';
 import { createGateway } from 'ai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createOpenAI } from '@ai-sdk/openai';
+import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { claudeCode } from 'ai-sdk-provider-claude-code';
 import { PROVIDERS, isProviderId, type ProviderId } from './providers';
 
@@ -17,6 +18,7 @@ import { PROVIDERS, isProviderId, type ProviderId } from './providers';
 export function getProvider(): ProviderId {
   const p = process.env.AI_PROVIDER?.trim();
   if (isProviderId(p)) return p;
+  if (process.env.GOOGLE_GENERATIVE_AI_API_KEY) return 'google';
   if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
   return 'subscription';
 }
@@ -61,5 +63,7 @@ export function getModel(modelId?: string): LanguageModel {
       return createOpenAI({ apiKey: process.env.OPENAI_API_KEY })(id);
     case 'gateway':
       return createGateway({ apiKey: process.env.AI_GATEWAY_API_KEY })(id);
+    case 'google':
+      return createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY })(id);
   }
 }

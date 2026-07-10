@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@ai-sdk/anthropic": "3.0.93",
+    "@ai-sdk/google": "^3.0.90",
     "@ai-sdk/openai": "3.0.80",
     "@ai-sdk/react": "3.0.221",
     "@getalby/sdk": "8.0.3",

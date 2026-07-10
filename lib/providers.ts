@@ -10,7 +10,7 @@
  *    slugs (anthropic/…, openai/…, google/…, etc.).
  */
 
-export const PROVIDER_IDS = ['subscription', 'anthropic', 'openai', 'gateway'] as const;
+export const PROVIDER_IDS = ['subscription', 'anthropic', 'openai', 'gateway', 'google'] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 
 export type ProviderMeta = {
@@ -97,6 +97,21 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
       'meta/llama-3.3-70b',
     ],
     note: 'Una sola key para cualquier modelo. El modelo se escribe como "proveedor/modelo".',
+  },
+  google: {
+    id: 'google',
+    label: 'Google Gemini (API key)',
+    keyEnv: 'GOOGLE_GENERATIVE_AI_API_KEY',
+    keyLabel: 'Gemini API key',
+    keyPlaceholder: 'AIzaSy…',
+    keyPrefix: 'AIzaSy',
+    connect: false,
+    free: true,
+    runtime: 'any',
+    toolsInChat: true,
+    defaultModel: 'gemini-2.5-flash',
+    modelSuggestions: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash-exp'],
+    note: 'El plan gratuito de Google AI Studio es libre de costo con límites muy generosos.',
   },
 };
 
