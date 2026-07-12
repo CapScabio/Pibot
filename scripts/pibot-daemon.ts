@@ -37,13 +37,13 @@ export async function calculateDynamicFee(prompt: string): Promise<number> {
     const model = getModel();
     const systemPrompt = `Sos un cotizador de tareas para un bot de Nostr.
 Analizá el pedido del usuario y clasificá su complejidad de 1 a 5 para determinar el precio en satoshis:
-- Nivel 1 (Charlas básicas, saludos, preguntas extremadamente simples): 10 sats.
-- Nivel 2 (Preguntas de conocimiento general simple sin búsqueda web): 30 sats.
-- Nivel 3 (Requiere traducción de textos cortos o búsquedas web muy simples): 70 sats.
-- Nivel 4 (Requiere búsquedas web complejas o resumir un enlace/artículo): 150 sats.
-- Nivel 5 (Tareas complejas, análisis profundos, desarrollo de código o múltiples pasos): 300 sats.
+- Nivel 1 (Charlas básicas, saludos, preguntas extremadamente simples): 100 sats.
+- Nivel 2 (Preguntas de conocimiento general simple sin búsqueda web): 300 sats.
+- Nivel 3 (Requiere traducción de textos cortos o búsquedas web muy simples): 700 sats.
+- Nivel 4 (Requiere búsquedas web complejas o resumir un enlace/artículo): 1500 sats.
+- Nivel 5 (Tareas complejas, análisis profundos, desarrollo de código o múltiples pasos): 5000 sats.
 
-Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo: "30" o "150"). No agregues ninguna otra palabra, formato ni aclaración.`;
+Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo: "300" o "1500"). No agregues ninguna otra palabra, formato ni aclaración.`;
 
     const { text } = await generateText({
       model,
@@ -53,10 +53,10 @@ Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo
     });
 
     const parsed = parseInt(text.trim(), 10);
-    if (!isNaN(parsed) && parsed >= 10 && parsed <= 1000) {
+    if (!isNaN(parsed) && parsed >= 100 && parsed <= 10000) {
       return parsed;
     }
-    return 100; // Fallback
+    return 300; // Fallback
   } catch (error) {
     console.error('[PIBOT] Error al calcular tarifa dinámica:', error);
     return 100; // Fallback
