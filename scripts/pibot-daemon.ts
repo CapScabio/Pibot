@@ -164,36 +164,48 @@ async function main() {
   const pool = new SimplePool();
   const processedMentions = new Set<string>();
 
-  // Escuchar a partir de este segundo
-  const startTime = Math.floor(Date.now() / 1000);
+  // Iniciar la búsqueda 1 hora en el pasado para procesar menciones perdidas
+  let lastCheckedTime = Math.floor(Date.now() / 1000) - 3600;
 
-  const filter = {
-    kinds: [1],
-    '#p': [botPubkey],
-    since: startTime,
-  };
-
-  const sub = pool.subscribeMany(relays, filter, {
-    onevent(event) {
-      if (processedMentions.has(event.id)) return;
-      processedMentions.add(event.id);
-
-      handleMention(event, sk, botPubkey, pool, relays).catch((err) => {
-        console.error('[PIBOT] Error en handleMention:', err);
-      });
-    },
-    onclose() {
-      console.log('[PIBOT] Conexión cerrada con relays. Intentando reconectar...');
-    }
-  });
+  console.log(`[PIBOT] Iniciando ciclo de consulta cada 10 segundos...`);
 
   // Mantener el script corriendo
+  let isRunning = true;
   process.on('SIGINT', () => {
     console.log('\n[PIBOT] Apagando daemon...');
-    sub.close();
+    isRunning = false;
     pool.close(relays);
     process.exit(0);
   });
+
+  while (isRunning) {
+    try {
+      const filter = {
+        kinds: [1],
+        '#p': [botPubkey],
+        since: lastCheckedTime,
+      };
+
+      const events = await pool.querySync(relays, filter);
+      for (const event of events) {
+        if (processedMentions.has(event.id)) continue;
+        processedMentions.add(event.id);
+
+        console.log(`[PIBOT] 📥 Mención detectada en consulta (ID: ${event.id})`);
+        handleMention(event, sk, botPubkey, pool, relays).catch((err) => {
+          console.error('[PIBOT] Error en handleMention:', err);
+        });
+      }
+
+      // Actualizar timestamp restando un margen de 10 segundos
+      lastCheckedTime = Math.floor(Date.now() / 1000) - 10;
+    } catch (err: any) {
+      console.error('[PIBOT] Error en consulta de relays:', err.message || err);
+    }
+
+    // Esperar 10 segundos antes de la siguiente consulta
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+  }
 }
 
 main().catch((err) => {
