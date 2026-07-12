@@ -74,6 +74,25 @@ async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool
     return;
   }
 
+  // Verificar en los relays si ya respondimos a esta nota anteriormente
+  try {
+    const replyFilter = {
+      kinds: [1],
+      authors: [botPubkey],
+      '#e': [event.id]
+    };
+    const existingReplies = await pool.querySync(relays, replyFilter);
+    const alreadyAnswered = existingReplies.some(
+      (r) => r.content.includes('Respuesta de Pibot:') || r.content.includes('Ocurrió un error')
+    );
+    if (alreadyAnswered) {
+      console.log(`[PIBOT] La mención ${event.id} ya fue respondida anteriormente. Ignorando.`);
+      return;
+    }
+  } catch (err: any) {
+    console.error('[PIBOT] Error al verificar respuestas existentes en relays:', err.message || err);
+  }
+
   console.log(`\n[PIBOT] 📬 Nueva mención recibida de ${nip19.npubEncode(event.pubkey)}`);
   console.log(`[PIBOT] Tarea solicitada: "${prompt}"`);
 
