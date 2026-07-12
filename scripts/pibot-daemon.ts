@@ -29,6 +29,39 @@ import * as nip19 from 'nostr-tools/nip19';
 import { getSecretKeyFromEnv, getRelays } from '../lib/nostr';
 import { makeInvoice, isInvoicePaid } from '../lib/lightning';
 import { assistant } from '../src/mastra/agents/assistant';
+import { generateText } from 'ai';
+import { getModel } from '../lib/model';
+
+export async function calculateDynamicFee(prompt: string): Promise<number> {
+  try {
+    const model = getModel();
+    const systemPrompt = `Sos un cotizador de tareas para un bot de Nostr.
+Analizá el pedido del usuario y clasificá su complejidad de 1 a 5 para determinar el precio en satoshis:
+- Nivel 1 (Charlas básicas, saludos, preguntas extremadamente simples): 10 sats.
+- Nivel 2 (Preguntas de conocimiento general simple sin búsqueda web): 30 sats.
+- Nivel 3 (Requiere traducción de textos cortos o búsquedas web muy simples): 70 sats.
+- Nivel 4 (Requiere búsquedas web complejas o resumir un enlace/artículo): 150 sats.
+- Nivel 5 (Tareas complejas, análisis profundos, desarrollo de código o múltiples pasos): 300 sats.
+
+Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo: "30" o "150"). No agregues ninguna otra palabra, formato ni aclaración.`;
+
+    const { text } = await generateText({
+      model,
+      system: systemPrompt,
+      prompt: `Pedido del usuario: "${prompt}"`,
+      temperature: 0.1,
+    });
+
+    const parsed = parseInt(text.trim(), 10);
+    if (!isNaN(parsed) && parsed >= 10 && parsed <= 1000) {
+      return parsed;
+    }
+    return 100; // Fallback
+  } catch (error) {
+    console.error('[PIBOT] Error al calcular tarifa dinámica:', error);
+    return 100; // Fallback
+  }
+}
 
 async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool: SimplePool, relays: string[]) {
   const botNpub = nip19.npubEncode(botPubkey);
@@ -44,8 +77,9 @@ async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool
   console.log(`\n[PIBOT] 📬 Nueva mención recibida de ${nip19.npubEncode(event.pubkey)}`);
   console.log(`[PIBOT] Tarea solicitada: "${prompt}"`);
 
-  const feeSats = 100;
-  console.log(`[PIBOT] Creando factura Lightning por ${feeSats} sats...`);
+  console.log(`[PIBOT] Calculando tarifa dinámica...`);
+  const feeSats = await calculateDynamicFee(prompt);
+  console.log(`[PIBOT] Tarifa calculada: ${feeSats} sats. Creando factura Lightning...`);
 
   let invoice;
   try {
@@ -114,7 +148,7 @@ ${invoice.bolt11}`;
     kind: 1,
     created_at: Math.floor(Date.now() / 1000),
     tags: [['e', replyEvent.id, relays[0] || '', 'reply'], ['p', event.pubkey]],
-    content: `⚡ ¡Pago verificado! Ejecutando Pibot con herramientas de búsqueda y scraping... 🤖`
+    content: `⚡ ¡Pago recibido, compañero! Ya estoy trabajando en tu respuesta, dame unos segundos... 🦾🤖`
   }, sk);
   await Promise.allSettled(pool.publish(relays, processingEvent));
 
