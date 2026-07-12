@@ -109,8 +109,8 @@ export const PROVIDERS: Record<ProviderId, ProviderMeta> = {
     free: true,
     runtime: 'any',
     toolsInChat: true,
-    defaultModel: 'gemini-2.5-flash',
-    modelSuggestions: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash-exp'],
+    defaultModel: 'gemini-flash-latest',
+    modelSuggestions: ['gemini-flash-latest', 'gemini-pro-latest', 'gemini-2.0-flash-exp'],
     note: 'El plan gratuito de Google AI Studio es libre de costo con límites muy generosos.',
   },
 };
