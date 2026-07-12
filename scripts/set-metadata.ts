@@ -37,8 +37,9 @@ async function main() {
   const profileMetadata = {
     name: 'pibot',
     display_name: 'Pibot 🤖⚡',
-    about: '🤖 El Mandadero de La Crypta. Realizo búsquedas web, resúmenes de links y traducciones a cambio de zaps.',
-    picture: 'https://api.dicebear.com/7.x/bottts/svg?seed=pibot', // Avatar de robot dinámico y simpático
+    about: '🤖 Creado por el @capscabio. Realizo búsquedas web, resúmenes de links y traducciones a cambio de zaps. Salud y libertad ⚡🍻',
+    picture: 'https://files.catbox.moe/3fo25w.png', // Avatar de robot pirata
+    banner: 'https://files.catbox.moe/snuvke.png',  // Banner de robot pirata con laptop
     lud16: 'ancientdream586@getalby.com', // Enlazado a tu billetera para mostrar el rayo de zaps
   };
 
