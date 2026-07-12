@@ -40,7 +40,7 @@ async function main() {
     about: '🤖 Creado por el @capscabio. Realizo búsquedas web, resúmenes de links y traducciones a cambio de zaps. Salud y libertad ⚡🍻',
     picture: 'https://files.catbox.moe/3fo25w.png', // Avatar de robot pirata
     banner: 'https://files.catbox.moe/snuvke.png',  // Banner de robot pirata con laptop
-    lud16: 'ancientdream586@getalby.com', // Enlazado a tu billetera para mostrar el rayo de zaps
+    lud16: 'sweetseahorse11@primal.net', // Enlazado a tu billetera de Primal
   };
 
   const event = finalizeEvent({
