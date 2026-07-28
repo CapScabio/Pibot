@@ -26,6 +26,7 @@ loadEnv();
 import { SimplePool } from 'nostr-tools/pool';
 import { getPublicKey, finalizeEvent } from 'nostr-tools/pure';
 import * as nip19 from 'nostr-tools/nip19';
+import * as nip04 from 'nostr-tools/nip04';
 import { getSecretKeyFromEnv, getRelays } from '../lib/nostr';
 import { makeInvoice, isInvoicePaid } from '../lib/lightning';
 import { assistant } from '../src/mastra/agents/assistant';
@@ -63,37 +64,82 @@ Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo
   }
 }
 
+async function sendReplyEvent(
+  sk: Uint8Array,
+  incomingEvent: any,
+  content: string,
+  pool: SimplePool,
+  relays: string[]
+) {
+  let eventToPublish;
+  if (incomingEvent.kind === 4) {
+    // Direct Message Encriptado (NIP-04)
+    const encryptedContent = await nip04.encrypt(sk, incomingEvent.pubkey, content);
+    eventToPublish = finalizeEvent({
+      kind: 4,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [
+        ['p', incomingEvent.pubkey],
+        ['e', incomingEvent.id]
+      ],
+      content: encryptedContent,
+    }, sk);
+  } else {
+    // Mención Pública (Kind 1)
+    eventToPublish = finalizeEvent({
+      kind: 1,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [
+        ['e', incomingEvent.id, relays[0] || '', 'reply'],
+        ['p', incomingEvent.pubkey],
+        ['client', 'Pibot Daemon']
+      ],
+      content,
+    }, sk);
+  }
+
+  await Promise.allSettled(pool.publish(relays, eventToPublish));
+  return eventToPublish;
+}
+
 async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool: SimplePool, relays: string[]) {
+  let rawContent = event.content;
+  if (event.kind === 4) {
+    try {
+      rawContent = await nip04.decrypt(sk, event.pubkey, event.content);
+    } catch (err: any) {
+      console.error(`[PIBOT] Error desencryptando mensaje directo (Kind 4) de ${event.pubkey}:`, err.message || err);
+      return;
+    }
+  }
+
   const botNpub = nip19.npubEncode(botPubkey);
   // Eliminar menciones al bot (npub, nprofile, pubkey, @pibot) del contenido para obtener el prompt limpio
   const botMentionRegex = new RegExp(`(nostr:)?(nprofile1|npub1)[a-z0-9]+|@?${botPubkey}|@?pibot|@?assistant`, 'gi');
-  let prompt = event.content.replace(botMentionRegex, '').replace(/\s+/g, ' ').trim();
+  let prompt = rawContent.replace(botMentionRegex, '').replace(/\s+/g, ' ').trim();
 
   if (!prompt) {
-    console.log(`[PIBOT] Mención vacía de ${nip19.npubEncode(event.pubkey)}, ignorando.`);
+    console.log(`[PIBOT] Mención vacía (Kind ${event.kind}) de ${nip19.npubEncode(event.pubkey)}, ignorando.`);
     return;
   }
 
-  // Verificar en los relays si ya respondimos a esta nota anteriormente
+  // Verificar en los relays si ya respondimos a este evento anteriormente
   try {
     const replyFilter = {
-      kinds: [1],
+      kinds: [1, 4],
       authors: [botPubkey],
       '#e': [event.id]
     };
     const existingReplies = await pool.querySync(relays, replyFilter);
-    const alreadyAnswered = existingReplies.some(
-      (r) => r.content.includes('Respuesta de Pibot:') || r.content.includes('Ocurrió un error')
-    );
-    if (alreadyAnswered) {
-      console.log(`[PIBOT] La mención ${event.id} ya fue respondida anteriormente. Ignorando.`);
+    if (existingReplies.length > 0) {
+      console.log(`[PIBOT] El evento ${event.id} (Kind ${event.kind}) ya fue respondido anteriormente. Ignorando.`);
       return;
     }
   } catch (err: any) {
     console.error('[PIBOT] Error al verificar respuestas existentes en relays:', err.message || err);
   }
 
-  console.log(`\n[PIBOT] 📬 Nueva mención recibida de ${nip19.npubEncode(event.pubkey)}`);
+  console.log(`\n[PIBOT] 📬 Nueva mención/DM recibida (Kind ${event.kind}) de ${nip19.npubEncode(event.pubkey)}`);
   console.log(`[PIBOT] Tarea solicitada: "${prompt}"`);
 
   console.log(`[PIBOT] Calculando tarifa dinámica...`);
@@ -109,29 +155,15 @@ async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool
     return;
   }
 
-  // Responder en Nostr con la factura
   const contentReply = `¡Hola! Recibí tu pedido para: "${prompt}"
 
-Para comenzar a trabajar, por favor realizá un Zap de ${feeSats} sats a esta nota.
+Para comenzar a trabajar, por favor realizá un Zap/Pago de ${feeSats} sats.
 
 Factura Lightning:
 ${invoice.bolt11}`;
 
-  const replyTags = [
-    ['e', event.id, relays[0] || '', 'reply'],
-    ['p', event.pubkey],
-    ['client', 'Pibot Daemon']
-  ];
-
-  console.log('[PIBOT] Publicando factura en Nostr...');
-  const replyEvent = finalizeEvent({
-    kind: 1,
-    created_at: Math.floor(Date.now() / 1000),
-    tags: replyTags,
-    content: contentReply,
-  }, sk);
-
-  await Promise.allSettled(pool.publish(relays, replyEvent));
+  console.log('[PIBOT] Enviando factura en Nostr...');
+  const replyEvent = await sendReplyEvent(sk, event, contentReply, pool, relays);
   console.log(`[PIBOT] Respuesta publicada (ID: ${replyEvent.id})`);
 
   // Esperar el pago
@@ -150,26 +182,26 @@ ${invoice.bolt11}`;
 
   if (!isPaid) {
     console.log(`[PIBOT] Expiró el tiempo de espera del pago para hash: ${invoice.paymentHash}`);
-    const timeoutEvent = finalizeEvent({
-      kind: 1,
-      created_at: Math.floor(Date.now() / 1000),
-      tags: [['e', replyEvent.id, relays[0] || '', 'reply'], ['p', event.pubkey]],
-      content: `⚠️ Expiró el tiempo de espera de 10 minutos para el pago de ${feeSats} sats. Si aún querés realizar la tarea, por favor etiquetame de nuevo.`
-    }, sk);
-    await Promise.allSettled(pool.publish(relays, timeoutEvent));
+    await sendReplyEvent(
+      sk,
+      event,
+      `⚠️ Expiró el tiempo de espera de 10 minutos para el pago de ${feeSats} sats. Si aún querés realizar la tarea, por favor enviá el pedido de nuevo.`,
+      pool,
+      relays
+    );
     return;
   }
 
   console.log(`[PIBOT] ✅ ¡Pago verificado exitosamente!`);
 
   // Publicar confirmación de pago
-  const processingEvent = finalizeEvent({
-    kind: 1,
-    created_at: Math.floor(Date.now() / 1000),
-    tags: [['e', replyEvent.id, relays[0] || '', 'reply'], ['p', event.pubkey]],
-    content: `⚡ ¡Pago recibido, compañero! Ya estoy trabajando en tu respuesta, dame unos segundos... 🦾🤖`
-  }, sk);
-  await Promise.allSettled(pool.publish(relays, processingEvent));
+  await sendReplyEvent(
+    sk,
+    event,
+    `⚡ ¡Pago recibido, compañero! Ya estoy trabajando en tu respuesta, dame unos segundos... 🦾🤖`,
+    pool,
+    relays
+  );
 
   // Ejecutar el Agente Pibot
   try {
@@ -179,23 +211,17 @@ ${invoice.bolt11}`;
     console.log(`[PIBOT] Respuesta generada con éxito.`);
 
     // Publicar respuesta final
-    const finalEvent = finalizeEvent({
-      kind: 1,
-      created_at: Math.floor(Date.now() / 1000),
-      tags: [['e', replyEvent.id, relays[0] || '', 'reply'], ['p', event.pubkey]],
-      content: `🤖 Respuesta de Pibot:\n\n${answer}`
-    }, sk);
-    await Promise.allSettled(pool.publish(relays, finalEvent));
+    await sendReplyEvent(sk, event, `🤖 Respuesta de Pibot:\n\n${answer}`, pool, relays);
     console.log(`[PIBOT] Respuesta final publicada en Nostr!`);
   } catch (error: any) {
     console.error(`[PIBOT] Error al procesar con Mastra:`, error);
-    const errorEvent = finalizeEvent({
-      kind: 1,
-      created_at: Math.floor(Date.now() / 1000),
-      tags: [['e', replyEvent.id, relays[0] || '', 'reply'], ['p', event.pubkey]],
-      content: `❌ Ocurrió un error al procesar tu solicitud con el modelo: ${error.message}`
-    }, sk);
-    await Promise.allSettled(pool.publish(relays, errorEvent));
+    await sendReplyEvent(
+      sk,
+      event,
+      `❌ Ocurrió un error al procesar tu solicitud con el modelo: ${error.message}`,
+      pool,
+      relays
+    );
   }
 }
 
@@ -212,7 +238,7 @@ async function main() {
   console.log(`👉 Pubkey: ${botPubkey}`);
   console.log(`👉 Relays: ${relays.join(', ')}`);
   console.log(`----------------------------------------`);
-  console.log(`Escuchando nuevas menciones...`);
+  console.log(`Escuchando menciones públicas (Kind 1) y DMs (Kind 4)...`);
 
   const pool = new SimplePool();
   const processedMentions = new Set<string>();
@@ -234,7 +260,7 @@ async function main() {
   while (isRunning) {
     try {
       const filter = {
-        kinds: [1],
+        kinds: [1, 4],
         '#p': [botPubkey],
         since: lastCheckedTime,
       };
@@ -244,7 +270,7 @@ async function main() {
         if (processedMentions.has(event.id)) continue;
         processedMentions.add(event.id);
 
-        console.log(`[PIBOT] 📥 Mención detectada en consulta (ID: ${event.id})`);
+        console.log(`[PIBOT] 📥 Evento detectado (Kind ${event.kind}, ID: ${event.id})`);
         handleMention(event, sk, botPubkey, pool, relays).catch((err) => {
           console.error('[PIBOT] Error en handleMention:', err);
         });
