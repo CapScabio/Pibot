@@ -77,8 +77,18 @@ export async function getBalanceSats(): Promise<number> {
 export async function isInvoicePaid(paymentHash: string): Promise<boolean> {
   const client = getNwcClient();
   try {
-    const res = await client.lookupInvoice({ payment_hash: paymentHash });
-    return res.state === 'settled';
+    try {
+      const res = await client.lookupInvoice({ payment_hash: paymentHash });
+      return res.state === 'settled';
+    } catch (lookupError: any) {
+      console.warn('[LIGHTNING] lookupInvoice falló (tal vez no soportado por la wallet), usando fallback con listTransactions...');
+      const { transactions } = await client.listTransactions({ limit: 15 });
+      const tx = transactions?.find((t) => t.payment_hash === paymentHash);
+      if (tx) {
+        return tx.state === 'settled';
+      }
+      return false;
+    }
   } catch (error) {
     console.error('Error al verificar factura:', error);
     return false;

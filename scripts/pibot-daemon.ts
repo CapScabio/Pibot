@@ -65,8 +65,8 @@ Respondé ÚNICAMENTE con el número entero de satoshis recomendado (por ejemplo
 
 async function handleMention(event: any, sk: Uint8Array, botPubkey: string, pool: SimplePool, relays: string[]) {
   const botNpub = nip19.npubEncode(botPubkey);
-  // Eliminar menciones al bot del contenido para obtener el prompt limpio
-  const botMentionRegex = new RegExp(`(nostr:)?${botNpub}|@?${botPubkey}|@?pibot|@?assistant`, 'gi');
+  // Eliminar menciones al bot (npub, nprofile, pubkey, @pibot) del contenido para obtener el prompt limpio
+  const botMentionRegex = new RegExp(`(nostr:)?(nprofile1|npub1)[a-z0-9]+|@?${botPubkey}|@?pibot|@?assistant`, 'gi');
   let prompt = event.content.replace(botMentionRegex, '').replace(/\s+/g, ' ').trim();
 
   if (!prompt) {
@@ -217,8 +217,8 @@ async function main() {
   const pool = new SimplePool();
   const processedMentions = new Set<string>();
 
-  // Iniciar la búsqueda 1 hora en el pasado para procesar menciones perdidas
-  let lastCheckedTime = Math.floor(Date.now() / 1000) - 3600;
+  // Iniciar la búsqueda 24 horas en el pasado para procesar menciones acumuladas mientras estuvo apagado
+  let lastCheckedTime = Math.floor(Date.now() / 1000) - (24 * 3600);
 
   console.log(`[PIBOT] Iniciando ciclo de consulta cada 10 segundos...`);
 
